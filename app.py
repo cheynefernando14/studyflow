@@ -1,0 +1,253 @@
+import os
+from cs50 import SQL
+from flask import Flask, flash, redirect, render_template, request, session
+from flask_session import Session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+# AI-assisted code: Gemini helped debug the ModuleNotFoundError for this import
+from helpers import login_required
+
+app = Flask(__name__)
+
+# Configure session to use filesystem (instead of signed cookies)
+app.config["SESSION_PERMANENT"] = False
+app.config["SESSION_TYPE"] = "filesystem"
+Session(app)
+
+# Configure CS50 Library to use SQLite database
+db = SQL("sqlite:///planner.db")
+
+@app.after_request
+def after_request(response):
+    """Ensure responses aren't cached"""
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    response.headers["Expires"] = 0
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    """Register user"""
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password")
+        confirmation = request.form.get("confirmation")
+
+        if not username or not password or not confirmation:
+            flash("Must provide username and password fields.", "danger")
+            return render_template("register.html")
+
+        if password != confirmation:
+            flash("Passwords do not match.", "danger")
+            return render_template("register.html")
+
+        existing_user = db.execute("SELECT id FROM users WHERE username = ?", username)
+        if existing_user:
+            flash("Username already exists.", "danger")
+            return render_template("register.html")
+
+        hash_pw = generate_password_hash(password)
+        user_id = db.execute("INSERT INTO users (username, hash) VALUES (?, ?)", username, hash_pw)
+
+        session["user_id"] = user_id
+        flash("Registered successfully!", "success")
+        return redirect("/")
+
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Log user in"""
+    session.clear()
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password")
+
+        if not username or not password:
+            flash("Must provide username and password.", "danger")
+            return render_template("login.html")
+
+        rows = db.execute("SELECT * FROM users WHERE username = ?", username)
+
+        if len(rows) != 1 or not check_password_hash(rows[0]["hash"], password):
+            flash("Invalid username and/or password.", "danger")
+            return render_template("login.html")
+
+        session["user_id"] = rows[0]["id"]
+        return redirect("/")
+
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    """Log user out"""
+    session.clear()
+    return redirect("/login")
+
+
+@app.route("/subjects")
+@login_required
+def subjects():
+    """Display user's subjects"""
+    user_subjects = db.execute(
+        "SELECT * FROM subjects WHERE user_id = ? ORDER BY name ASC",
+        session["user_id"]
+    )
+    return render_template("subjects.html", subjects=user_subjects)
+
+
+@app.route("/add_subject", methods=["POST"])
+@login_required
+def add_subject():
+    """Add a new subject"""
+    name = request.form.get("name", "").strip()
+
+    if not name:
+        flash("Subject name cannot be empty.", "danger")
+        return redirect("/subjects")
+
+    existing = db.execute(
+        "SELECT id FROM subjects WHERE user_id = ? AND name = ?",
+        session["user_id"], name
+    )
+    if existing:
+        flash("Subject already exists.", "danger")
+        return redirect("/subjects")
+
+    db.execute("INSERT INTO subjects (user_id, name) VALUES (?, ?)", session["user_id"], name)
+    flash("Subject added!", "success")
+    return redirect("/subjects")
+
+
+@app.route("/")
+@app.route("/tasks")
+@login_required
+def tasks():
+    """View active tasks"""
+    user_tasks = db.execute(
+        """
+        SELECT tasks.*, subjects.name AS subject_name
+        FROM tasks
+        LEFT JOIN subjects ON tasks.subject_id = subjects.id
+        WHERE tasks.user_id = ? AND tasks.completed = 0
+        ORDER BY tasks.deadline ASC, tasks.priority DESC
+        """,
+        session["user_id"]
+    )
+    return render_template("tasks.html", tasks=user_tasks)
+
+
+@app.route("/add_task", methods=["GET", "POST"])
+@login_required
+def add_task():
+    """Create a new task"""
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        subject_id = request.form.get("subject_id")
+        deadline = request.form.get("deadline")
+        priority = request.form.get("priority")
+        estimated_time = request.form.get("estimated_time")
+
+        if not name or not deadline or not priority or not estimated_time:
+            flash("Please fill in all required fields.", "danger")
+            return redirect("/add_task")
+
+        try:
+            priority = int(priority)
+            estimated_time = int(estimated_time)
+            if priority not in [1, 2, 3] or estimated_time <= 0:
+                raise ValueError
+        except ValueError:
+            flash("Invalid priority or estimated time.", "danger")
+            return redirect("/add_task")
+
+        # Set subject_id to None if unselected, otherwise verify ownership
+        if not subject_id:
+            subject_id = None
+        else:
+            check_sub = db.execute(
+                "SELECT id FROM subjects WHERE id = ? AND user_id = ?",
+                subject_id, session["user_id"]
+            )
+            if not check_sub:
+                flash("Invalid subject selected.", "danger")
+                return redirect("/add_task")
+
+        db.execute(
+            """
+            INSERT INTO tasks (user_id, subject_id, name, deadline, priority, estimated_time)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            session["user_id"], subject_id, name, deadline, priority, estimated_time
+        )
+        flash("Task created successfully!", "success")
+        return redirect("/tasks")
+
+    user_subjects = db.execute("SELECT * FROM subjects WHERE user_id = ? ORDER BY name ASC", session["user_id"])
+    return render_template("add_task.html", subjects=user_subjects)
+
+
+@app.route("/complete_task/<int:task_id>", methods=["POST"])
+@login_required
+def complete_task(task_id):
+    """Mark a task as finished"""
+    db.execute(
+        "UPDATE tasks SET completed = 1 WHERE id = ? AND user_id = ?",
+        task_id, session["user_id"]
+    )
+    flash("Task marked as completed!", "info")
+    return redirect("/tasks")
+
+
+# AI-assisted code: The logic for subtracting estimated hours from total
+# available time in this route was generated/refined with the help of Gemini.
+@app.route("/schedule", methods=["GET", "POST"])
+@login_required
+def schedule():
+    """Generate study schedule fitting available time budget"""
+    if request.method == "POST":
+        available_time_raw = request.form.get("available_time")
+
+        try:
+            available_time = int(available_time_raw)
+            if available_time <= 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            flash("Please enter a valid positive number of minutes.", "danger")
+            return redirect("/schedule")
+
+        # Fetch incomplete tasks sorted by deadline and priority
+        all_tasks = db.execute(
+            """
+            SELECT tasks.*, subjects.name AS subject_name
+            FROM tasks
+            LEFT JOIN subjects ON tasks.subject_id = subjects.id
+            WHERE tasks.user_id = ? AND tasks.completed = 0
+            ORDER BY tasks.deadline ASC, tasks.priority DESC
+            """,
+            session["user_id"]
+        )
+
+        remaining_time = available_time
+        suggested_schedule = []
+
+        for task in all_tasks:
+            if task["estimated_time"] <= remaining_time:
+                suggested_schedule.append(task)
+                remaining_time -= task["estimated_time"]
+
+            if remaining_time == 0:
+                break
+
+        return render_template(
+            "schedule.html",
+            schedule=suggested_schedule,
+            allocated_time=available_time,
+            time_used=(available_time - remaining_time)
+        )
+
+    return render_template("schedule.html", schedule=None)
