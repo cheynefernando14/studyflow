@@ -150,14 +150,15 @@ def add_task():
         subject_id = request.form.get("subject_id")
         deadline = request.form.get("deadline")
         priority = request.form.get("priority")
+
+        if priority not in [1, 2, 3]:
+            flash("Invalid priority.")
+            return redirect("/add_task")
+            
         estimated_time = request.form.get("estimated_time")
 
         if estimated_time > 1440:
             flash("Estimated time cannot exceed 1440 minutes.")
-            return redirect("/add_task")
-
-        if priority not in [1, 2, 3]:
-            flash("Invalid priority.")
             return redirect("/add_task")
         
         if estimated_time <= 0:
@@ -232,6 +233,10 @@ def schedule():
             flash("Please enter a valid positive number of minutes.", "danger")
             return redirect("/schedule")
 
+        if available_time > 1440:
+            flash("Available study time cannot exceed 1440 minutes.")
+            return redirect("/schedule")
+    
         # Fetch incomplete tasks sorted by deadline and priority
         all_tasks = db.execute(
             """
