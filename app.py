@@ -152,6 +152,18 @@ def add_task():
         priority = request.form.get("priority")
         estimated_time = request.form.get("estimated_time")
 
+        if estimated_time > 1440:
+            flash("Estimated time cannot exceed 1440 minutes.")
+            return redirect("/add_task")
+
+        if priority not in [1, 2, 3]:
+            flash("Invalid priority.")
+            return redirect("/add_task")
+        
+        if estimated_time <= 0:
+            flash("Estimated time must be greater than zero.")
+            return redirect("/add_task")
+
         if not name or not deadline or not priority or not estimated_time:
             flash("Please fill in all required fields.", "danger")
             return redirect("/add_task")
