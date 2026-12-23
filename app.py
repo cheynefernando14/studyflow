@@ -219,8 +219,8 @@ def complete_task(task_id):
     return redirect("/tasks")
 
 
-# AI-assisted code: The logic for subtracting estimated hours from total
-# available time in this route was generated/refined with the help of Gemini.
+# AI-assisted code: The logic for subtracting estimated task durations
+# from the available study time was generated/refined with Gemini.
 @app.route("/schedule", methods=["GET", "POST"])
 @login_required
 def schedule():
