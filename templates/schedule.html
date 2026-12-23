@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+
+{% block title %}Study Schedule Generator{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-5 mb-4">
+        <h3>Generate Schedule</h3>
+        <p class="text-muted">Enter how many minutes you have available today to receive an optimized study plan that preserves your free time.</p>
+        <form action="/schedule" method="post">
+            <div class="mb-3">
+                <label class="form-label">Available Study Time (minutes)</label>
+                <input class="form-control" name="available_time" type="number" min="1" placeholder="e.g. 120" required>
+            </div>
+            <button class="btn btn-primary w-100" type="submit">Calculate Schedule</button>
+        </form>
+    </div>
+
+    <div class="col-md-7">
+        <h3>Your Proposed Study Session</h3>
+        {% if schedule is not none %}
+            <div class="alert alert-success">
+                Scheduled <strong>{{ time_used }}</strong> of <strong>{{ allocated_time }}</strong> available minutes.
+            </div>
+
+            {% if schedule %}
+                <ul class="list-group mb-3">
+                    {% for task in schedule %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <h5 class="mb-1">{{ task.name }}</h5>
+                                <small class="text-muted">Due: {{ task.deadline }} | Subject: {{ task.subject_name or 'General' }}</small>
+                            </div>
+                            <span class="badge bg-primary rounded-pill">{{ task.estimated_time }} mins</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-warning">No individual task fits into your allotted time limit.</p>
+            {% endif %}
+        {% else %}
+            <p class="text-muted">Enter your available time on the left to view your recommended tasks.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
