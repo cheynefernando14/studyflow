@@ -1,1 +1,56 @@
+{% extends "layout.html" %}
 
+{% block title %}Add Task{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card p-4">
+            <h3 class="fw-bold mb-1">Add New Task</h3>
+            <p class="text-muted small mb-4">Enter assignment details and estimation</p>
+
+            <form action="/add_task" method="post">
+                <div class="mb-3">
+                    <label class="form-label" for="name">Task Title</label>
+                    <input class="form-control" id="name" name="name" type="text" placeholder="e.g., Problem Set 1" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="subject_id">Subject</label>
+                    <select class="form-select" id="subject_id" name="subject_id">
+                        <option disabled selected value="">Select a subject (optional)</option>
+                        {% for subject in subjects %}
+                            <option value="{{ subject.id }}">{{ subject.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-6 mb-3 mb-md-0">
+                        <label class="form-label" for="priority">Priority</label>
+                        <select class="form-select" id="priority" name="priority" required>
+                            <option value="1">Low (1)</option>
+                            <option value="2" selected>Medium (2)</option>
+                            <option value="3">High (3)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="estimated_time">Est. Time (Minutes)</label>
+                        <input class="form-control" id="estimated_time" name="estimated_time" type="number" min="1" placeholder="60" required>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" for="deadline">Deadline</label>
+                    <input class="form-control" id="deadline" name="deadline" type="date" required>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary w-100" type="submit">Save Task</button>
+                    <a href="/tasks" class="btn btn-outline-secondary w-100 text-center text-decoration-none">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
