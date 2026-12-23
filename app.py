@@ -16,6 +16,7 @@ Session(app)
 
 # Configure CS50 Library to use SQLite database
 db = SQL("sqlite:///planner.db")
+db.execute("PRAGMA foreign_keys = ON")
 
 @app.after_request
 def after_request(response):
@@ -149,33 +150,30 @@ def add_task():
         name = request.form.get("name", "").strip()
         subject_id = request.form.get("subject_id")
         deadline = request.form.get("deadline")
-        priority = request.form.get("priority")
+        priority_raw = request.form.get("priority")
+        estimated_time_raw = request.form.get("estimated_time")
 
-        if priority not in [1, 2, 3]:
-            flash("Invalid priority.")
-            return redirect("/add_task")
-            
-        estimated_time = request.form.get("estimated_time")
-
-        if estimated_time > 1440:
-            flash("Estimated time cannot exceed 1440 minutes.")
-            return redirect("/add_task")
-        
-        if estimated_time <= 0:
-            flash("Estimated time must be greater than zero.")
-            return redirect("/add_task")
-
-        if not name or not deadline or not priority or not estimated_time:
+        # Check required fields
+        if not name or not deadline or not priority_raw or not estimated_time_raw:
             flash("Please fill in all required fields.", "danger")
             return redirect("/add_task")
 
+        # Validate numeric inputs
         try:
-            priority = int(priority)
-            estimated_time = int(estimated_time)
-            if priority not in [1, 2, 3] or estimated_time <= 0:
-                raise ValueError
-        except ValueError:
-            flash("Invalid priority or estimated time.", "danger")
+            priority = int(priority_raw)
+            estimated_time = int(estimated_time_raw)
+        except (ValueError, TypeError):
+            flash("Priority and estimated time must be valid numbers.", "danger")
+            return redirect("/add_task")
+
+        # Validate priority
+        if priority not in [1, 2, 3]:
+            flash("Invalid priority.", "danger")
+            return redirect("/add_task")
+
+        # Validate estimated time
+        if estimated_time <= 0 or estimated_time > 1440:
+            flash("Estimated time must be between 1 and 1440 minutes.", "danger")
             return redirect("/add_task")
 
         # Set subject_id to None if unselected, otherwise verify ownership
@@ -190,6 +188,7 @@ def add_task():
                 flash("Invalid subject selected.", "danger")
                 return redirect("/add_task")
 
+        # Insert task into database
         db.execute(
             """
             INSERT INTO tasks (user_id, subject_id, name, deadline, priority, estimated_time)
@@ -197,10 +196,14 @@ def add_task():
             """,
             session["user_id"], subject_id, name, deadline, priority, estimated_time
         )
+
         flash("Task created successfully!", "success")
         return redirect("/tasks")
 
-    user_subjects = db.execute("SELECT * FROM subjects WHERE user_id = ? ORDER BY name ASC", session["user_id"])
+    user_subjects = db.execute(
+        "SELECT * FROM subjects WHERE user_id = ? ORDER BY name ASC",
+        session["user_id"]
+    )
     return render_template("add_task.html", subjects=user_subjects)
 
 
@@ -234,7 +237,7 @@ def schedule():
             return redirect("/schedule")
 
         if available_time > 1440:
-            flash("Available study time cannot exceed 1440 minutes.")
+            flash("Available study time cannot exceed 1440 minutes.", "danger")
             return redirect("/schedule")
     
         # Fetch incomplete tasks sorted by deadline and priority
