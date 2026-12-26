@@ -221,27 +221,28 @@ def complete_task(task_id):
 
 # AI-assisted code: The logic for subtracting estimated task durations
 # from the available study time was generated/refined with Gemini.
+
 @app.route("/schedule", methods=["GET", "POST"])
 @login_required
 def schedule():
-    """Generate study schedule fitting available time budget"""
+    """Generate a study schedule based on available time."""
+
     if request.method == "POST":
         available_time_raw = request.form.get("available_time")
 
+        # Validate available study time
         try:
             available_time = int(available_time_raw)
-            if available_time <= 0:
-                raise ValueError
         except (ValueError, TypeError):
-            flash("Please enter a valid positive number of minutes.", "danger")
+            flash("Please enter a valid number of minutes.", "danger")
             return redirect("/schedule")
 
-        if available_time > 1440:
-            flash("Available study time cannot exceed 1440 minutes.", "danger")
+        if available_time <= 0 or available_time > 1440:
+            flash("Available time must be between 1 and 1440 minutes.", "danger")
             return redirect("/schedule")
-    
-        # Fetch incomplete tasks sorted by deadline and priority
-        all_tasks = db.execute(
+
+        # Retrieve all incomplete tasks, ordered by deadline and priority
+        tasks = db.execute(
             """
             SELECT tasks.*, subjects.name AS subject_name
             FROM tasks
@@ -252,10 +253,16 @@ def schedule():
             session["user_id"]
         )
 
+        # Calculate the total time required for all incomplete tasks
+        total_required_time = sum(
+            task["estimated_time"] for task in tasks
+        )
+
+        # Generate a schedule using the existing greedy algorithm
         remaining_time = available_time
         suggested_schedule = []
 
-        for task in all_tasks:
+        for task in tasks:
             if task["estimated_time"] <= remaining_time:
                 suggested_schedule.append(task)
                 remaining_time -= task["estimated_time"]
@@ -263,11 +270,41 @@ def schedule():
             if remaining_time == 0:
                 break
 
+        # Identify tasks that could not be scheduled
+        scheduled_ids = {
+            task["id"] for task in suggested_schedule
+        }
+
+        unscheduled_tasks = [
+            task for task in tasks
+            if task["id"] not in scheduled_ids
+        ]
+
+        # Calculate workload information
+        scheduled_count = len(suggested_schedule)
+        unscheduled_count = len(unscheduled_tasks)
+
+        time_used = available_time - remaining_time
+
+        # Calculate additional time required to complete all tasks
+        additional_time = max(
+            total_required_time - available_time, 0
+        )
+
+        # Determine whether the workload exceeds available time
+        workload_exceeds = total_required_time > available_time
+
         return render_template(
             "schedule.html",
             schedule=suggested_schedule,
-            allocated_time=available_time,
-            time_used=(available_time - remaining_time)
+            available_time=available_time,
+            allocated_time=total_required_time,
+            time_used=time_used,
+            scheduled_count=scheduled_count,
+            unscheduled_count=unscheduled_count,
+            unscheduled_tasks=unscheduled_tasks,
+            additional_time=additional_time,
+            workload_exceeds=workload_exceeds
         )
 
     return render_template("schedule.html", schedule=None)
