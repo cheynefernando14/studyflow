@@ -219,6 +219,100 @@ def complete_task(task_id):
     return redirect("/tasks")
 
 
+@app.route("/edit_task/<int:task_id>", methods=["GET", "POST"])
+@login_required
+def edit_task(task_id):
+    # Get the task and make sure it belongs to the logged-in user
+    rows = db.execute(
+        "SELECT * FROM tasks WHERE id = ? AND user_id = ?",
+        task_id,
+        session["user_id"]
+    )
+
+    if not rows:
+        flash("Task not found.", "danger")
+        return redirect("/tasks")
+
+    task = rows[0]
+
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        subject_id = request.form.get("subject_id") or None
+        deadline = request.form.get("deadline")
+        priority = request.form.get("priority")
+        estimated_time = request.form.get("estimated_time")
+
+        # Validate the submitted information
+        if not name or not deadline or not priority or not estimated_time:
+            flash("Please complete all required fields.", "danger")
+            return redirect(f"/edit_task/{task_id}")
+
+        try:
+            priority = int(priority)
+            estimated_time = int(estimated_time)
+        except ValueError:
+            flash("Please enter valid numbers.", "danger")
+            return redirect(f"/edit_task/{task_id}")
+
+        if priority not in [1, 2, 3]:
+            flash("Invalid priority.", "danger")
+            return redirect(f"/edit_task/{task_id}")
+
+        if estimated_time < 1 or estimated_time > 1440:
+            flash("Estimated time must be between 1 and 1440 minutes.", "danger")
+            return redirect(f"/edit_task/{task_id}")
+
+        # Check that the selected subject belongs to the user
+        if subject_id:
+            subject = db.execute(
+                "SELECT id FROM subjects WHERE id = ? AND user_id = ?",
+                subject_id,
+                session["user_id"]
+            )
+
+            if not subject:
+                flash("Invalid subject selected.", "danger")
+                return redirect(f"/edit_task/{task_id}")
+
+        # Update the task
+        db.execute("""
+            UPDATE tasks
+            SET name = ?, subject_id = ?, deadline = ?,
+                priority = ?, estimated_time = ?
+            WHERE id = ? AND user_id = ?
+        """,
+        name, subject_id, deadline, priority, estimated_time,
+        task_id, session["user_id"])
+
+        flash("Task updated successfully!", "success")
+        return redirect("/tasks")
+
+    subjects = db.execute(
+        "SELECT * FROM subjects WHERE user_id = ? ORDER BY name",
+        session["user_id"]
+    )
+
+    return render_template(
+        "edit_task.html",
+        task=task,
+        subjects=subjects
+    )
+
+
+@app.route("/delete_task/<int:task_id>", methods=["POST"])
+@login_required
+def delete_task(task_id):
+    # Delete only if the task belongs to the logged-in user
+    result = db.execute(
+        "DELETE FROM tasks WHERE id = ? AND user_id = ?",
+        task_id,
+        session["user_id"]
+    )
+
+    flash("Task deleted successfully.", "success")
+    return redirect("/tasks")
+
+
 # AI-assisted code: The logic for subtracting estimated task durations
 # from the available study time was generated/refined with Gemini.
 
